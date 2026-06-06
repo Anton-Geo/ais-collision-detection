@@ -145,7 +145,7 @@ def main():
         & f.col("mmsi").isNotNull()
         & f.col("vessel_name").isNotNull()
         & f.col("ship_type").isNotNull()
-        & (~f.col("ship_type").isin(["Undefined", "Pilot"]))
+        & (~f.col("ship_type").isin(["Undefined", "Pilot", "HSC"]))
         & (f.col("sog").isNotNull())
         & (f.col("sog") >= 1.0)
     )
