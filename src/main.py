@@ -221,7 +221,8 @@ def main():
     print("\nOutputs:")
     print(f"  {final_event_output}")
     print(f"  {trajectory_output}")
-    print(f"  {candidates_output}")
+    if args.save_candidates:
+        print(f"  {candidates_output}")
     print(f"  {map_output}")
     print(f"  {json_output}")
 
