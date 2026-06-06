@@ -18,6 +18,7 @@ from src.events import (
     get_best_event_like_pairs,
     get_final_collision_event,
     extract_trajectory_window,
+    add_event_trajectory_support,
 )
 from src.refinement import refine_candidate_pairs
 from src.visualization import save_collision_map
@@ -138,11 +139,23 @@ def main():
     clean_points = clean_points.persist(StorageLevel.DISK_ONLY)
     clean_points.count()
 
+    print("    Preparing detection points...")
+    detection_points = clean_points.filter(
+        (f.col("reported_moving") == True)
+        & f.col("mmsi").isNotNull()
+        & f.col("vessel_name").isNotNull()
+        & f.col("ship_type").isNotNull()
+        & (~f.col("ship_type").isin(["Undefined"]))
+    )
+
+    detection_points = detection_points.persist(StorageLevel.DISK_ONLY)
+    detection_points.count()
+
     print("[2/8] Preparing H3 candidate points...")
-    candidate_points = prepare_candidate_points(clean_points)
+    candidate_points = prepare_candidate_points(detection_points)
 
     print("    Persisting H3 candidate points...")
-    candidate_points = candidate_points.persist(StorageLevel.MEMORY_AND_DISK)
+    candidate_points = candidate_points.persist(StorageLevel.DISK_ONLY)
     candidate_points.count()
 
     print("[3/8] Generating candidate pairs...")
@@ -165,7 +178,12 @@ def main():
     )
 
     print("[7/8] Selecting final collision event...")
-    final_event = get_final_collision_event(refined_events)
+    refined_events_with_support = add_event_trajectory_support(
+        clean_points=clean_points,
+        refined_events=refined_events,
+    )
+
+    final_event = get_final_collision_event(refined_events_with_support)
 
     final_event_rows = final_event.collect()
 
@@ -195,7 +213,7 @@ def main():
     )
 
     if args.save_candidates:
-        refined_events.orderBy("distance_between_m").limit(args.top_candidates).coalesce(1).write.mode(
+        refined_events_with_support.orderBy("distance_between_m").limit(args.top_candidates).coalesce(1).write.mode(
             "overwrite"
         ).option("header", True).csv(candidates_output)
 
@@ -231,6 +249,7 @@ def main():
     print(f"  {json_output}")
 
     candidate_points.unpersist()
+    detection_points.unpersist()
     clean_points.unpersist()
 
     spark.stop()

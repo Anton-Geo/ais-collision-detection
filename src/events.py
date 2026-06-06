@@ -93,46 +93,6 @@ def get_top_event(event_rows):
     return event_rows.orderBy("distance_between_m").limit(1)
 
 
-def extract_trajectory_window(df, event_row):
-    """
-    Extract AIS points for both vessels in ±TRAJECTORY_WINDOW_MINUTES
-    around the selected event timestamp.
-
-    event_row should be a Python Row collected from get_top_event().
-    """
-    from datetime import timedelta
-    from src.config import TRAJECTORY_WINDOW_MINUTES
-
-    event_time = event_row["event_timestamp"]
-    mmsi_a = event_row["mmsi_a"]
-    mmsi_b = event_row["mmsi_b"]
-
-    start_time = event_time - timedelta(minutes=TRAJECTORY_WINDOW_MINUTES)
-    end_time = event_time + timedelta(minutes=TRAJECTORY_WINDOW_MINUTES)
-
-    return (
-        df
-        .filter(f.col("mmsi").isin([mmsi_a, mmsi_b]))
-        .filter(
-            (f.col("timestamp") >= f.lit(start_time))
-            & (f.col("timestamp") <= f.lit(end_time))
-        )
-        .select(
-            "timestamp",
-            "mmsi",
-            "vessel_name",
-            "ship_type",
-            "latitude",
-            "longitude",
-            "sog",
-            "cog",
-            "heading",
-            "reported_moving",
-        )
-        .orderBy("mmsi", "timestamp")
-    )
-
-
 def filter_service_only_events(refined_events):
     """
     Remove close-proximity events where both vessels are operational/service craft.
@@ -144,14 +104,6 @@ def filter_service_only_events(refined_events):
             f.col("ship_type_a").isin(SERVICE_SHIP_TYPES)
             & f.col("ship_type_b").isin(SERVICE_SHIP_TYPES)
         )
-    )
-
-
-def get_final_collision_event(refined_events):
-    return (
-        filter_service_only_events(refined_events)
-        .orderBy("distance_between_m")
-        .limit(1)
     )
 
 
@@ -184,4 +136,96 @@ def extract_trajectory_window(clean_points, final_event_row):
             "reported_moving",
         )
         .orderBy("mmsi", "timestamp")
+    )
+
+
+def add_event_trajectory_support(clean_points, refined_events):
+    """
+    For each refined event, count how many AIS points each vessel has
+    in the ± trajectory window. This removes one-point AIS ghosts.
+    """
+    events = refined_events.alias("e")
+    points = clean_points.alias("p")
+
+    joined = events.join(
+        points,
+        (
+            (
+                (f.col("p.mmsi") == f.col("e.mmsi_a"))
+                | (f.col("p.mmsi") == f.col("e.mmsi_b"))
+            )
+            & (
+                f.col("p.timestamp")
+                >= f.col("e.event_timestamp") - f.expr(f"INTERVAL {TRAJECTORY_WINDOW_MINUTES} MINUTES")
+            )
+            & (
+                f.col("p.timestamp")
+                <= f.col("e.event_timestamp") + f.expr(f"INTERVAL {TRAJECTORY_WINDOW_MINUTES} MINUTES")
+            )
+        ),
+        "left",
+    )
+
+    event_keys = [
+        "mmsi_a",
+        "mmsi_b",
+        "timestamp_a",
+        "timestamp_b",
+        "event_timestamp",
+        "imo_a",
+        "imo_b",
+        "vessel_name_a",
+        "vessel_name_b",
+        "ship_type_a",
+        "ship_type_b",
+        "lat_a",
+        "lon_a",
+        "lat_b",
+        "lon_b",
+        "sog_a",
+        "sog_b",
+        "cog_a",
+        "cog_b",
+        "heading_a",
+        "heading_b",
+        "event_latitude",
+        "event_longitude",
+        "distance_between_m",
+    ]
+
+    return (
+        joined
+        .groupBy([f.col(f"e.{c}").alias(c) for c in event_keys])
+        .agg(
+            f.sum(
+                f.when(f.col("p.mmsi") == f.col("e.mmsi_a"), 1).otherwise(0)
+            ).alias("trajectory_points_a"),
+            f.sum(
+                f.when(f.col("p.mmsi") == f.col("e.mmsi_b"), 1).otherwise(0)
+            ).alias("trajectory_points_b"),
+        )
+    )
+
+
+def filter_valid_collision_events(refined_events_with_support):
+    """
+    Keep events that have enough trajectory support for both vessels.
+    """
+    return refined_events_with_support.filter(
+        (f.col("trajectory_points_a") >= 3)
+        & (f.col("trajectory_points_b") >= 3)
+        & f.col("vessel_name_a").isNotNull()
+        & f.col("vessel_name_b").isNotNull()
+        & f.col("ship_type_a").isNotNull()
+        & f.col("ship_type_b").isNotNull()
+    )
+
+
+def get_final_collision_event(refined_events_with_support):
+    return (
+        filter_service_only_events(
+            filter_valid_collision_events(refined_events_with_support)
+        )
+        .orderBy("distance_between_m")
+        .limit(1)
     )
