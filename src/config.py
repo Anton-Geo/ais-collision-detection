@@ -10,8 +10,8 @@ PORT_EXCLUSION_RADIUS_KM = 3.0
 
 # AIS filtering
 VESSEL_MOBILE_TYPES = ["Class A"]
-SERVICE_SHIP_TYPES = ["SAR", "Law enforcement", "Pilot"]
-ALWAYS_EXCLUDE_SHIP_TYPES = ["Pilot"]
+SERVICE_SHIP_TYPES = ["SAR", "Law enforcement", "Pilot", "HSC"]
+ALWAYS_EXCLUDE_SHIP_TYPES = ["Pilot", "HSC"]
 
 SERVICE_NAME_PATTERNS = [
     "PILOT",
