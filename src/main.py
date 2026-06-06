@@ -87,6 +87,8 @@ def main():
         .getOrCreate()
     )
 
+    spark.sparkContext.setLogLevel("ERROR")
+
     print("[1/8] Preprocessing raw AIS data...")
     clean_points = preprocess_raw_ais_with_ports(
         spark=spark,
