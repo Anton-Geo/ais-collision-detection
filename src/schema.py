@@ -1,0 +1,37 @@
+from pyspark.sql.types import (
+    StructType,
+    StructField,
+    StringType,
+    IntegerType,
+    DoubleType,
+)
+
+
+AIS_SCHEMA = StructType([
+    StructField("timestamp_raw",          StringType(),  True),
+    StructField("type_of_mobile",         StringType(),  True),
+    StructField("mmsi",                   IntegerType(), True),
+    StructField("latitude",               DoubleType(),  True),
+    StructField("longitude",              DoubleType(),  True),
+    StructField("navigational_status",    StringType(),  True),
+    StructField("rot",                    DoubleType(),  True),
+    StructField("sog",                    DoubleType(),  True),
+    StructField("cog",                    DoubleType(),  True),
+    StructField("heading",                IntegerType(), True),
+    StructField("imo",                    StringType(),  True),
+    StructField("callsign",               StringType(),  True),
+    StructField("vessel_name",            StringType(),  True),
+    StructField("ship_type",              StringType(),  True),
+    StructField("cargo_type",             StringType(),  True),
+    StructField("width",                  IntegerType(), True),
+    StructField("length",                 IntegerType(), True),
+    StructField("position_fixing_device", StringType(),  True),
+    StructField("draught",                DoubleType(),  True),
+    StructField("destination",            StringType(),  True),
+    StructField("eta",                    StringType(),  True),
+    StructField("data_source_type",       StringType(),  True),
+    StructField("dimension_a",            IntegerType(), True),
+    StructField("dimension_b",            IntegerType(), True),
+    StructField("dimension_c",            IntegerType(), True),
+    StructField("dimension_d",            IntegerType(), True),
+])

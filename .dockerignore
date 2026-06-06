@@ -1,0 +1,12 @@
+.git
+.gitignore
+outputs
+notebooks
+__pycache__
+**/__pycache__
+.ipynb_checkpoints
+**/.ipynb_checkpoints
+*.zip
+*.tar
+*.parquet
+*.log
