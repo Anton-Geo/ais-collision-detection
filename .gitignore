@@ -221,3 +221,4 @@ __marimo__/
 # Outputs
 outputs/*
 !outputs/.gitkeep
+!outputs/collision_trajectory_map.html
