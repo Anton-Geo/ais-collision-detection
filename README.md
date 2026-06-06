@@ -231,7 +231,7 @@ docker run --rm `
     --spark-shuffle-partitions 1000
 ```
 
-A smaller test run can be performed by mounting a folder containing only selected daily CSV files. For example, if a folder contains only December 13–16 files:
+A smaller test run can be performed by mounting a folder containing only selected daily CSV files. For example, if a folder contains only December 12–14 files:
 
 ```powershell
 docker run --rm `
