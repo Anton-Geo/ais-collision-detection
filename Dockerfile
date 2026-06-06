@@ -8,6 +8,7 @@ RUN pip install --no-cache-dir -r /app/requirements.txt
 COPY src /app/src
 COPY data /app/data
 
-ENV PYTHONPATH=/app
+ENV SPARK_HOME=/usr/local/spark
+ENV PYTHONPATH=/app:/usr/local/spark/python:/usr/local/spark/python/lib/py4j-0.10.9.7-src.zip
 
-ENTRYPOINT ["python", "-m", "src.main"]
+ENTRYPOINT ["/opt/conda/bin/python", "-m", "src.main"]
