@@ -146,6 +146,8 @@ def main():
         & f.col("vessel_name").isNotNull()
         & f.col("ship_type").isNotNull()
         & (~f.col("ship_type").isin(["Undefined", "Pilot"]))
+        & (f.col("sog").isNotNull())
+        & (f.col("sog") >= 1.0)
     )
 
     detection_points = detection_points.persist(StorageLevel.DISK_ONLY)

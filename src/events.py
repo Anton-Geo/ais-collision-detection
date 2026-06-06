@@ -10,6 +10,7 @@ from src.config import (
     SERVICE_SHIP_TYPES,
     ALWAYS_EXCLUDE_SHIP_TYPES,
     SERVICE_NAME_PATTERNS,
+    MIN_CLOSE_OBSERVATIONS,
 )
 
 
@@ -25,6 +26,7 @@ def filter_event_like_pairs(pair_summary):
         (f.col("min_distance_m") <= CLOSE_DISTANCE_THRESHOLD_M)
         & (f.col("close_duration_minutes") <= MAX_PERSISTENT_CLOSE_DURATION_MINUTES)
         & (f.col("any_reported_moving") == 1)
+        & (f.col("close_observations") >= MIN_CLOSE_OBSERVATIONS)
     )
 
 
