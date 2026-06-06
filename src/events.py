@@ -7,10 +7,10 @@ from src.config import (
     CLOSE_DISTANCE_THRESHOLD_M,
     MAX_PERSISTENT_CLOSE_DURATION_MINUTES,
     TRAJECTORY_WINDOW_MINUTES,
+    SERVICE_SHIP_TYPES,
+    ALWAYS_EXCLUDE_SHIP_TYPES,
+    SERVICE_NAME_PATTERNS,
 )
-
-
-SERVICE_SHIP_TYPES = ["SAR", "Law enforcement", "Pilot"]
 
 
 def filter_event_like_pairs(pair_summary):
@@ -93,17 +93,39 @@ def get_top_event(event_rows):
     return event_rows.orderBy("distance_between_m").limit(1)
 
 
-def filter_service_only_events(refined_events):
+def filter_operational_service_events(events):
     """
-    Remove close-proximity events where both vessels are operational/service craft.
-    These pairs often represent rescue, patrol, pilot, or harbor operations rather
-    than collision events between commercial vessels.
+    Remove operational close-proximity events that are likely caused by
+    pilot boarding, SAR, patrol, or other service operations rather than
+    vessel collision.
+
+    Pilot vessels are excluded even when paired with cargo/tanker vessels,
+    because close approach is part of normal pilot transfer operations.
     """
-    return refined_events.filter(
-        ~(
-            f.col("ship_type_a").isin(SERVICE_SHIP_TYPES)
-            & f.col("ship_type_b").isin(SERVICE_SHIP_TYPES)
+    name_a = f.upper(f.coalesce(f.col("vessel_name_a"), f.lit("")))
+    name_b = f.upper(f.coalesce(f.col("vessel_name_b"), f.lit("")))
+
+    has_service_name = f.lit(False)
+
+    for pattern in SERVICE_NAME_PATTERNS:
+        has_service_name = (
+            has_service_name
+            | name_a.contains(pattern)
+            | name_b.contains(pattern)
         )
+
+    has_always_excluded_type = (
+        f.col("ship_type_a").isin(ALWAYS_EXCLUDE_SHIP_TYPES)
+        | f.col("ship_type_b").isin(ALWAYS_EXCLUDE_SHIP_TYPES)
+    )
+
+    both_service_types = (
+        f.col("ship_type_a").isin(SERVICE_SHIP_TYPES)
+        & f.col("ship_type_b").isin(SERVICE_SHIP_TYPES)
+    )
+
+    return events.filter(
+        ~(has_always_excluded_type | has_service_name | both_service_types)
     )
 
 
@@ -223,7 +245,7 @@ def filter_valid_collision_events(refined_events_with_support):
 
 def get_final_collision_event(refined_events_with_support):
     return (
-        filter_service_only_events(
+        filter_operational_service_events(
             filter_valid_collision_events(refined_events_with_support)
         )
         .orderBy("distance_between_m")
