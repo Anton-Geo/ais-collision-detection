@@ -106,7 +106,11 @@ def main():
     spark = (
         SparkSession.builder
         .appName("AIS Collision Detection")
+        .master("local[4]")
         .config("spark.sql.shuffle.partitions", str(args.spark_shuffle_partitions))
+        .config("spark.driver.memory", "10g")
+        .config("spark.driver.maxResultSize", "2g")
+        .config("spark.sql.adaptive.enabled", "true")
         .getOrCreate()
     )
 
@@ -131,7 +135,7 @@ def main():
             clean_points = spark.read.parquet(args.cache_dir)
 
     print("    Persisting clean points...")
-    clean_points = clean_points.persist(StorageLevel.MEMORY_AND_DISK)
+    clean_points = clean_points.persist(StorageLevel.DISK_ONLY)
     clean_points.count()
 
     print("[2/8] Preparing H3 candidate points...")

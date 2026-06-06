@@ -139,7 +139,9 @@ def add_reported_moving_flag(df, min_sog_knots=1.0):
 
 
 def remove_gps_jumps(df):
-    w = Window.partitionBy("mmsi").orderBy("timestamp")
+    df = df.withColumn("event_date", f.to_date("timestamp"))
+
+    w = Window.partitionBy("mmsi", "event_date").orderBy("timestamp")
 
     with_prev = (
         df
@@ -188,7 +190,7 @@ def remove_gps_jumps(df):
         )
     )
 
-    return with_motion.filter(f.col("gps_jump") == False)
+    return with_motion.filter(f.col("gps_jump") == False).drop("event_date")
 
 
 def preprocess_raw_ais(spark, input_path, schema):
