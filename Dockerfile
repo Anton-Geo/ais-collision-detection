@@ -10,4 +10,4 @@ COPY data /app/data
 
 ENV PYTHONPATH=/app
 
-CMD ["python", "-m", "src.main"]
+ENTRYPOINT ["python", "-m", "src.main"]
