@@ -5,6 +5,7 @@ from pathlib import Path
 
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as f
+from pyspark.storagelevel import StorageLevel
 
 from src.schema import AIS_SCHEMA
 from src.preprocessing import preprocess_raw_ais_with_ports
@@ -59,6 +60,24 @@ def parse_args():
         help="Spark SQL shuffle partitions.",
     )
 
+    parser.add_argument(
+        "--cache-dir",
+        default=None,
+        help="Optional Parquet cache directory for preprocessed AIS points.",
+    )
+
+    parser.add_argument(
+        "--rebuild-cache",
+        action="store_true",
+        help="Rebuild Parquet cache even if it already exists.",
+    )
+
+    parser.add_argument(
+        "--save-candidates",
+        action="store_true",
+        help="Save refined candidate events CSV. Disabled by default for large runs.",
+    )
+
     return parser.parse_args()
 
 
@@ -72,6 +91,10 @@ def row_to_jsonable_dict(row):
             result[key] = value
 
     return result
+
+
+def parquet_cache_exists(path):
+    return path is not None and os.path.exists(path) and len(os.listdir(path)) > 0
 
 
 def main():
@@ -90,15 +113,33 @@ def main():
     spark.sparkContext.setLogLevel("ERROR")
 
     print("[1/8] Preprocessing raw AIS data...")
-    clean_points = preprocess_raw_ais_with_ports(
-        spark=spark,
-        input_path=args.input,
-        schema=AIS_SCHEMA,
-        ports_path=args.ports,
-    )
+
+    if args.cache_dir and parquet_cache_exists(args.cache_dir) and not args.rebuild_cache:
+        print(f"    Loading preprocessed points from Parquet cache: {args.cache_dir}")
+        clean_points = spark.read.parquet(args.cache_dir)
+    else:
+        clean_points = preprocess_raw_ais_with_ports(
+            spark=spark,
+            input_path=args.input,
+            schema=AIS_SCHEMA,
+            ports_path=args.ports,
+        )
+
+        if args.cache_dir:
+            print(f"    Writing preprocessed points to Parquet cache: {args.cache_dir}")
+            clean_points.write.mode("overwrite").parquet(args.cache_dir)
+            clean_points = spark.read.parquet(args.cache_dir)
+
+    print("    Persisting clean points...")
+    clean_points = clean_points.persist(StorageLevel.MEMORY_AND_DISK)
+    clean_points.count()
 
     print("[2/8] Preparing H3 candidate points...")
     candidate_points = prepare_candidate_points(clean_points)
+
+    print("    Persisting H3 candidate points...")
+    candidate_points = candidate_points.persist(StorageLevel.MEMORY_AND_DISK)
+    candidate_points.count()
 
     print("[3/8] Generating candidate pairs...")
     candidate_pairs = generate_candidate_pairs(candidate_points)
@@ -149,9 +190,10 @@ def main():
         trajectory_output
     )
 
-    refined_events.orderBy("distance_between_m").coalesce(1).write.mode("overwrite").option(
-        "header", True
-    ).csv(candidates_output)
+    if args.save_candidates:
+        refined_events.orderBy("distance_between_m").limit(args.top_candidates).coalesce(1).write.mode(
+            "overwrite"
+        ).option("header", True).csv(candidates_output)
 
     trajectory_pdf = trajectory.toPandas()
 
@@ -182,6 +224,9 @@ def main():
     print(f"  {candidates_output}")
     print(f"  {map_output}")
     print(f"  {json_output}")
+
+    candidate_points.unpersist()
+    clean_points.unpersist()
 
     spark.stop()
 
